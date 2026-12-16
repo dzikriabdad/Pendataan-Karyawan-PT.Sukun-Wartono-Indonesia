@@ -51,6 +51,12 @@
     @php
         $riwayatLuarData = $riwayatLuar ?? $pengalaman ?? collect();
 
+        $tglMasukObj = !empty($karyawan->tgl_masuk_kerja) ? \Carbon\Carbon::parse($karyawan->tgl_masuk_kerja) : null;
+        $hariDiketahui = isset($karyawan->tgl_masuk_hari_diketahui) ? (int) $karyawan->tgl_masuk_hari_diketahui === 1 : true;
+        $defaultMasukTgl = ($tglMasukObj && $hariDiketahui) ? (string) $tglMasukObj->day : '';
+        $defaultMasukBulan = $tglMasukObj ? (string) $tglMasukObj->month : '';
+        $defaultMasukTahun = $tglMasukObj ? (string) $tglMasukObj->year : '';
+
         $opsiDistribusi = collect($jabatanDistribusi ?? [])
             ->map(function ($item) {
                 $val   = trim((string) ($item->kode_jabatan ?? $item->nama_jabatan ?? $item->jabatan ?? ''));
@@ -87,6 +93,9 @@
             borongId: @js((string) old('jabatan_borong_id', $karyawan->jabatan_borong_id ?? '')),
             kotaId: @js((string) old('kota_perwakilan_id', $karyawan->kota_perwakilan_id ?? '')),
             areaId: @js((string) old('area_id', $karyawan->area_id ?? '')),
+            masukTgl: @js((string) old('tgl_masuk_tanggal', $defaultMasukTgl)),
+            masukBulan: @js((string) old('tgl_masuk_bulan', $defaultMasukBulan)),
+            masukTahun: @js((string) old('tgl_masuk_tahun', $defaultMasukTahun)),
             rek: @js(old('no_rekening', $karyawan->no_rekening ?? '')),
             nikah: @js(old('status_pernikahan', $karyawan->status_pernikahan ?? 'BELUM_KAWIN')),
             anakN: {{ old('status_pernikahan', $karyawan->status_pernikahan) === 'BELUM_KAWIN' ? 0 : (int) old('jumlah_anak', count($anak ?? [])) }},
@@ -114,7 +123,7 @@
                 'tahun_keluar' => $p->tahun_keluar,
             ])->toArray() : [['perusahaan' => '', 'jabatan' => '', 'tahun_masuk' => '', 'tahun_keluar' => '']])))
         })"
-        @submit="if (isSubmitting) { $event.preventDefault(); return; } isSubmitting = true;">
+        @submit="if (isSubmitting || !cekTanggalMasuk()) { $event.preventDefault(); return; } isSubmitting = true;">
         @csrf
         @method('PUT')
 
@@ -297,6 +306,44 @@
                     </div>
                 </div>
                 @endif
+            </div>
+
+            {{-- TANGGAL MASUK KERJA DI SUKUN --}}
+            <div class="pt-2 border-t border-slate-200">
+                <span class="lb">Tanggal Masuk Kerja di Sukun <span class="req">*</span></span>
+                <p class="hint">Bulan dan tahun wajib diisi. Tanggal boleh dikosongkan jika tidak ingat.</p>
+
+                <div class="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div>
+                        <label for="tgl_masuk_tanggal" class="lb">Tanggal</label>
+                        <select id="tgl_masuk_tanggal" name="tgl_masuk_tanggal" x-model="masukTgl" class="in">
+                            <option value="">Tidak ingat</option>
+                            @for ($d = 1; $d <= 31; $d++)
+                                <option value="{{ $d }}" @selected((string) old('tgl_masuk_tanggal', $defaultMasukTgl) === (string) $d)>{{ $d }}</option>
+                            @endfor
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="tgl_masuk_bulan" class="lb">Bulan <span class="req">*</span></label>
+                        <select id="tgl_masuk_bulan" name="tgl_masuk_bulan" x-model="masukBulan" class="in" required>
+                            <option value="">Pilih bulan</option>
+                            @foreach ([1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',5=>'Mei',6=>'Juni',7=>'Juli',8=>'Agustus',9=>'September',10=>'Oktober',11=>'November',12=>'Desember'] as $angka => $namaBulan)
+                                <option value="{{ $angka }}" @selected((string) old('tgl_masuk_bulan', $defaultMasukBulan) === (string) $angka)>{{ $namaBulan }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="tgl_masuk_tahun" class="lb">Tahun <span class="req">*</span></label>
+                        <select id="tgl_masuk_tahun" name="tgl_masuk_tahun" x-model="masukTahun" class="in" required>
+                            <option value="">Pilih tahun</option>
+                            @for ($tahun = now()->year; $tahun >= 1970; $tahun--)
+                                <option value="{{ $tahun }}" @selected((string) old('tgl_masuk_tahun', $defaultMasukTahun) === (string) $tahun)>{{ $tahun }}</option>
+                            @endfor
+                        </select>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -747,6 +794,20 @@ function editHrdForm(initialData) {
                     }
                 }
             });
+        },
+
+        cekTanggalMasuk() {
+            if (this.masukTgl && this.masukBulan && this.masukTahun) {
+                const d = Number(this.masukTgl);
+                const m = Number(this.masukBulan);
+                const y = Number(this.masukTahun);
+                const testDate = new Date(y, m - 1, d);
+                if (testDate.getFullYear() !== y || testDate.getMonth() !== (m - 1) || testDate.getDate() !== d) {
+                    alert('Tanggal masuk kerja di Sukun tidak sesuai dengan bulan yang dipilih.');
+                    return false;
+                }
+            }
+            return true;
         },
 
         normalisasiArray() {
