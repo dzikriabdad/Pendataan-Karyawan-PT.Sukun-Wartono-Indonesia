@@ -736,8 +736,8 @@ class PendataanController extends Controller
     public function create()
     {
         return view('pendataan.form', [
-            'departemen'        => DB::table('departemen')->get(),
-            'unitOrganisasi'    => DB::table('unit_organisasi')->orderBy('nama_unit')->get(),
+            'departemen'        => DB::table('departemen')->where('is_active', 1)->orderBy('nama_departemen')->get(),
+            'unitOrganisasi'    => DB::table('unit_organisasi')->where('is_active', 1)->orderBy('nama_unit')->get(),
             'golongan'          => DB::table('golongan')->get(),
             'jabatan'           => DB::table('jabatan')->get(),
             'jabatanBorong'     => DB::table('jabatan_borong')->get(),
@@ -1091,8 +1091,16 @@ class PendataanController extends Controller
             'pendidikan'        => DB::table('riwayat_pendidikan')->where('karyawan_id', $id)->get(),
             'riwayatLuar'       => DB::table('pengalaman_kerja_sebelum')->where('karyawan_id', $id)->get(),
             'riwayatSukun'      => DB::table('riwayat_pekerjaan_sukun')->where('karyawan_id', $id)->get(),
-            'departemen'        => DB::table('departemen')->get(),
-            'unitOrganisasi'    => DB::table('unit_organisasi')->orderBy('nama_unit')->get(),
+            'departemen'        => DB::table('departemen')->orderBy('nama_departemen')->get(),
+            'unitOrganisasi'    => DB::table('unit_organisasi')
+                ->where(function ($q) use ($karyawan) {
+                    $q->where('is_active', 1);
+                    if ($karyawan->unit_organisasi_id) {
+                        $q->orWhere('id', $karyawan->unit_organisasi_id);
+                    }
+                })
+                ->orderBy('nama_unit')
+                ->get(),
             'golongan'          => DB::table('golongan')->get(),
             'jabatan'           => DB::table('jabatan')->get(),
             'jabatanBorong'     => DB::table('jabatan_borong')->get(),
@@ -1589,8 +1597,16 @@ class PendataanController extends Controller
             'pendidikan'        => DB::table('riwayat_pendidikan')->where('karyawan_id', $karyawan->id)->get(),
             'pengalaman'        => DB::table('pengalaman_kerja_sebelum')->where('karyawan_id', $karyawan->id)->get(),
             'riwayatSukun'      => DB::table('riwayat_pekerjaan_sukun')->where('karyawan_id', $karyawan->id)->get(),
-            'departemen'        => DB::table('departemen')->get(),
-            'unitOrganisasi'    => DB::table('unit_organisasi')->orderBy('nama_unit')->get(),
+                        'departemen'        => DB::table('departemen')->orderBy('nama_departemen')->get(),
+            'unitOrganisasi'    => DB::table('unit_organisasi')
+                ->where(function ($q) use ($karyawan) {
+                    $q->where('is_active', 1);
+                    if ($karyawan->unit_organisasi_id) {
+                        $q->orWhere('id', $karyawan->unit_organisasi_id);
+                    }
+                })
+                ->orderBy('nama_unit')
+                ->get(),
             'golongan'          => DB::table('golongan')->get(),
             'jabatan'           => DB::table('jabatan')->get(),
             'jabatanBorong'     => DB::table('jabatan_borong')->get(),
@@ -1909,8 +1925,13 @@ class PendataanController extends Controller
         $maxKarir = 3;
         $maxPeng  = 3;
 
-        $allDivisi   = DB::table('departemen')->orderBy('id')->get()->keyBy('id');
-        $masterUnits = DB::table('unit_organisasi')->orderBy('nama_unit')->get();
+        $allDivisi   = DB::table('departemen')->where('is_active', 1)->orderBy('id')->get()->keyBy('id');
+        $masterUnits = DB::table('unit_organisasi')
+            ->where('is_active', 1)
+            ->whereIn('departemen_id', $allDivisi->keys())
+            ->orderBy('nama_unit')
+            ->get();
+
 
         $wsData = $spreadsheet->getActiveSheet();
         $wsData->setTitle('DATA');

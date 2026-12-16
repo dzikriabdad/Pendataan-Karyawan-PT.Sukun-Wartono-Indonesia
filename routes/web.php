@@ -3,6 +3,8 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PendataanController;
+use App\Http\Controllers\MasterOrganisasiController;
+
 
 Route::get('/', function () {
     return redirect()->route('pendataan.create');
@@ -104,3 +106,17 @@ Route::put('/pendataan/update/{token}', [
     PendataanController::class,
     'updateByToken',
 ])->name('pendataan.update.token');
+
+Route::prefix('hrd/master-organisasi')->name('hrd.organisasi.')->group(function () {
+    Route::get('/', [MasterOrganisasiController::class, 'index'])->name('index');
+
+    Route::post('/departemen', [MasterOrganisasiController::class, 'storeDepartemen'])->name('dept.store');
+    Route::put('/departemen/{id}', [MasterOrganisasiController::class, 'updateDepartemen'])->name('dept.update');
+    Route::patch('/departemen/{id}/toggle', [MasterOrganisasiController::class, 'toggleDepartemen'])->name('dept.toggle');
+    Route::delete('/departemen/{id}', [MasterOrganisasiController::class, 'destroyDepartemen'])->name('dept.destroy');
+
+    Route::post('/unit', [MasterOrganisasiController::class, 'storeUnit'])->name('unit.store');
+    Route::put('/unit/{id}', [MasterOrganisasiController::class, 'updateUnit'])->name('unit.update');
+    Route::patch('/unit/{id}/toggle', [MasterOrganisasiController::class, 'toggleUnit'])->name('unit.toggle');
+    Route::delete('/unit/{id}', [MasterOrganisasiController::class, 'destroyUnit'])->name('unit.destroy');
+});

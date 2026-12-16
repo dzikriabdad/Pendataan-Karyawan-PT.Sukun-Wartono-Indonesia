@@ -19,14 +19,29 @@
             </p>
         </div>
 
-        <form action="{{ route('logout') }}" method="POST">
-            @csrf
-            <button type="submit" class="rounded-lg bg-white/10 px-4 py-2 text-sm hover:bg-white/20 transition">
-                Logout
-            </button>
-        </form>
+        @php
+            $rawRole = session('pengguna_role') ?? session('role') ?? session('user_role') ?? '';
+            $normRole = strtoupper(preg_replace('/[\s\-_]+/', '', (string) $rawRole));
+        @endphp
+
+        <div class="flex items-center gap-2.5">
+            @if(in_array($normRole, ['HRDPUSAT', 'ADMINHR'], true))
+                <a href="{{ route('hrd.organisasi.index') }}"
+                   class="rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-slate-900 hover:bg-amber-300 transition shadow-sm">
+                     Master Dept & Unit
+                </a>
+            @endif
+
+            <form action="{{ route('logout') }}" method="POST">
+                @csrf
+                <button type="submit" class="rounded-lg bg-white/10 px-4 py-2 text-sm hover:bg-white/20 transition">
+                    Logout
+                </button>
+            </form>
+        </div>
     </div>
 </header>
+
 
 <main class="mx-auto max-w-7xl px-6 py-8">
     
