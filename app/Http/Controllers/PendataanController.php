@@ -3774,7 +3774,7 @@ class PendataanController extends Controller
         ]);
     }
 
-    public function dashboardAtasan(Request $request)
+        public function dashboardAtasan(Request $request)
     {
         $penggunaId = (int) session('pengguna_id');
         $unitIds    = DB::table('atasan_unit')->where('pengguna_id', $penggunaId)->pluck('unit_organisasi_id')->toArray();
@@ -3805,53 +3805,148 @@ class PendataanController extends Controller
             ];
         }
 
-        $isKarisidenanPati = ($username === 'kepala_perwakilan_karisidenan_pati');
-        if (! $isKarisidenanPati && ! empty($unitIds)) {
-            $isKarisidenanPati = DB::table('unit_organisasi')
-                ->whereIn('id', $unitIds)
-                ->where(function ($q) {
-                    $q->where('nama_unit', 'like', '%KARISIDENAN PATI%')
-                        ->orWhere('nama_unit', 'like', '%KARESIDENAN PATI%');
-                })
-                ->exists();
+        // Pengelompokan sub-wilayah agar tidak tercampur dengan KARISIDENAN PATI
+        $subAreaGroups = [
+            'kudus_jepara' => [
+                'usernames' => [
+                    'kepala_perwakilan_kudus',
+                    'kepala_perwakilan_jepara',
+                    'kepala_perwakilan_kudus_jepara',
+                ],
+                'keywords' => ['KUDUS', 'JEPARA'],
+                'judul'    => 'Dashboard Kepala Bagian (Kudus - Jepara)',
+            ],
+            'pati_rembang_blora' => [
+                'usernames' => [
+                    'kepala_perwakilan_pati',
+                    'kepala_perwakilan_rembang',
+                    'kepala_perwakilan_blora',
+                    'kepala_perwakilan_pati_rembang_blora',
+                ],
+                'keywords' => ['PATI', 'REMBANG', 'BLORA'],
+                'judul'    => 'Dashboard Kepala Bagian (Pati - Rembang - Blora)',
+            ],
+        ];
+
+        $matchedSubGroup = null;
+        foreach ($subAreaGroups as $group) {
+            if (in_array($username, $group['usernames'], true)) {
+                $matchedSubGroup = $group;
+                break;
+            }
         }
 
-        if ($isKarisidenanPati) {
-            $karisidenanKeywords = ['PATI', 'KUDUS', 'JEPARA', 'REMBANG', 'BLORA'];
+        // Cadangan deteksi lewat nama unit di atasan_unit (kecuali akun induk karisidenan)
+        if (! $matchedSubGroup && $username !== 'kepala_perwakilan_karisidenan_pati' && ! empty($unitIds)) {
+            $assignedUnitNames = DB::table('unit_organisasi')
+                ->whereIn('id', $unitIds)
+                ->pluck('nama_unit')
+                ->map(fn ($n) => strtoupper(trim((string) $n)))
+                ->implode(' ');
 
-            $patiUnitIds = DB::table('unit_organisasi')
-                ->where(function ($q) use ($karisidenanKeywords) {
-                    $q->where('nama_unit', 'like', '%KARISIDENAN PATI%')
-                        ->orWhere('nama_unit', 'like', '%KARESIDENAN PATI%');
-                    foreach ($karisidenanKeywords as $kw) {
+            $cleanedUnitNames = str_replace(['KARISIDENAN PATI', 'KARESIDENAN PATI'], '', $assignedUnitNames);
+
+            $hasKudusJepara      = str_contains($cleanedUnitNames, 'KUDUS') || str_contains($cleanedUnitNames, 'JEPARA');
+            $hasPatiRembangBlora = str_contains($cleanedUnitNames, 'PATI')
+                || str_contains($cleanedUnitNames, 'REMBANG')
+                || str_contains($cleanedUnitNames, 'BLORA');
+
+            if ($hasKudusJepara && ! $hasPatiRembangBlora) {
+                $matchedSubGroup = $subAreaGroups['kudus_jepara'];
+            } elseif ($hasPatiRembangBlora && ! $hasKudusJepara) {
+                $matchedSubGroup = $subAreaGroups['pati_rembang_blora'];
+            }
+        }
+
+        $judulDashboard = 'Dashboard Kepala Bagian';
+
+        if ($matchedSubGroup) {
+            $keywords       = $matchedSubGroup['keywords'];
+            $judulDashboard = $matchedSubGroup['judul'];
+
+            // Reset $unitIds & kecualikan unit gabungan KARISIDENAN PATI dan PUSAT
+            $unitIds = DB::table('unit_organisasi')
+                ->where(function ($q) use ($keywords) {
+                    foreach ($keywords as $kw) {
                         $q->orWhere('nama_unit', 'like', '%' . $kw . '%');
                     }
                 })
                 ->where('nama_unit', 'not like', '%PUSAT%')
+                ->where('nama_unit', 'not like', '%KARISIDENAN PATI%')
+                ->where('nama_unit', 'not like', '%KARESIDENAN PATI%')
                 ->pluck('id')
                 ->toArray();
 
-            $unitIds = array_values(array_unique(array_merge($unitIds, $patiUnitIds)));
-
             $extraKotaIds = DB::table('kota_perwakilan')
-                ->where(function ($q) use ($karisidenanKeywords) {
-                    foreach ($karisidenanKeywords as $kw) {
+                ->where(function ($q) use ($keywords) {
+                    foreach ($keywords as $kw) {
                         $q->orWhere('nama_kota', 'like', '%' . $kw . '%');
                     }
                 })
                 ->pluck('id')
                 ->toArray();
 
+            // Kecualikan area gabungan KARISIDENAN PATI
             $extraAreaIds = DB::table('area')
-                ->where(function ($q) use ($karisidenanKeywords) {
-                    $q->where('nama_area', 'like', '%KARISIDENAN PATI%')
-                        ->orWhere('nama_area', 'like', '%KARESIDENAN PATI%');
-                    foreach ($karisidenanKeywords as $kw) {
+                ->where(function ($q) use ($keywords) {
+                    foreach ($keywords as $kw) {
                         $q->orWhere('nama_area', 'like', '%' . $kw . '%');
                     }
                 })
+                ->where('nama_area', 'not like', '%KARISIDENAN PATI%')
+                ->where('nama_area', 'not like', '%KARESIDENAN PATI%')
                 ->pluck('id')
                 ->toArray();
+        } else {
+            // Logika akun induk KARISIDENAN PATI (tetap menampilkan 5 kota)
+            $isKarisidenanPati = ($username === 'kepala_perwakilan_karisidenan_pati');
+            if (! $isKarisidenanPati && ! empty($unitIds)) {
+                $isKarisidenanPati = DB::table('unit_organisasi')
+                    ->whereIn('id', $unitIds)
+                    ->where(function ($q) {
+                        $q->where('nama_unit', 'like', '%KARISIDENAN PATI%')
+                            ->orWhere('nama_unit', 'like', '%KARESIDENAN PATI%');
+                    })
+                    ->exists();
+            }
+
+            if ($isKarisidenanPati) {
+                $karisidenanKeywords = ['PATI', 'KUDUS', 'JEPARA', 'REMBANG', 'BLORA'];
+
+                $patiUnitIds = DB::table('unit_organisasi')
+                    ->where(function ($q) use ($karisidenanKeywords) {
+                        $q->where('nama_unit', 'like', '%KARISIDENAN PATI%')
+                            ->orWhere('nama_unit', 'like', '%KARESIDENAN PATI%');
+                        foreach ($karisidenanKeywords as $kw) {
+                            $q->orWhere('nama_unit', 'like', '%' . $kw . '%');
+                        }
+                    })
+                    ->where('nama_unit', 'not like', '%PUSAT%')
+                    ->pluck('id')
+                    ->toArray();
+
+                $unitIds = array_values(array_unique(array_merge($unitIds, $patiUnitIds)));
+
+                $extraKotaIds = DB::table('kota_perwakilan')
+                    ->where(function ($q) use ($karisidenanKeywords) {
+                        foreach ($karisidenanKeywords as $kw) {
+                            $q->orWhere('nama_kota', 'like', '%' . $kw . '%');
+                        }
+                    })
+                    ->pluck('id')
+                    ->toArray();
+
+                $extraAreaIds = DB::table('area')
+                    ->where(function ($q) use ($karisidenanKeywords) {
+                        $q->where('nama_area', 'like', '%KARISIDENAN PATI%')
+                            ->orWhere('nama_area', 'like', '%KARESIDENAN PATI%');
+                        foreach ($karisidenanKeywords as $kw) {
+                            $q->orWhere('nama_area', 'like', '%' . $kw . '%');
+                        }
+                    })
+                    ->pluck('id')
+                    ->toArray();
+            }
         }
 
         [$query, $filterMeta] = $this->buildDashboardQuery($request, $unitIds, $extraKaryawanIds, $extraKotaIds, $extraAreaIds);
@@ -3868,7 +3963,7 @@ class PendataanController extends Controller
 
         return view('pendataan.dashboard', [
             'karyawan'       => $query->paginate(10)->withQueryString(),
-            'judul'          => 'Dashboard Kepala Bagian',
+            'judul'          => $judulDashboard,
             'mode'           => 'ATASAN',
             'canDelete'      => false,
             'canImport'      => false,
@@ -3876,4 +3971,5 @@ class PendataanController extends Controller
             'listDepartemen' => DB::table('departemen')->orderBy('nama_departemen')->pluck('nama_departemen'),
         ]);
     }
+
 }
